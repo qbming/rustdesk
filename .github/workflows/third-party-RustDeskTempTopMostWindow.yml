@@ -1,6 +1,7 @@
 name: build RustDeskTempTopMostWindow
 
 on:
+  workflow_dispatch:
   workflow_call:
     inputs:
         upload-artifact:
@@ -32,12 +33,15 @@ env:
 
 jobs:
   build-RustDeskTempTopMostWindow:
-    runs-on: ${{ inputs.target }}
+    runs-on: ${{ inputs.target || 'windows-2022' }}
     strategy:
         fail-fast: false
     env:
-      build_output_dir: RustDeskTempTopMostWindow/WindowInjection/${{ inputs.platform }}/${{ inputs.configuration }}
+      build_output_dir: RustDeskTempTopMostWindow/WindowInjection/${{ inputs.platform || 'x64' }}/${{ inputs.configuration || 'Release' }}
     steps:
+      - name: Checkout main repository (contains patched scripts/dllmain.cpp)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
 
@@ -45,15 +49,23 @@ jobs:
         run: |
           git clone https://github.com/rustdesk-org/RustDeskTempTopMostWindow RustDeskTempTopMostWindow
 
-      - name: Build the project
+      - name: Apply custom pure-black + runtime image dllmain.cpp and build
+        shell: pwsh
         run: |
-          cd RustDeskTempTopMostWindow && git checkout ecd8d6a139eee76845ea66423fb739af450fda90
-          msbuild ${{ env.project_path }} -p:Configuration=${{ inputs.configuration }} -p:Platform=${{ inputs.platform }} /p:TargetVersion=${{ inputs.target_version }}
+          if (!(Test-Path "scripts/dllmain.cpp")) {
+            throw "scripts/dllmain.cpp not found! Please make sure scripts/dllmain.cpp is uploaded."
+          }
+          $patchedDllMain = (Resolve-Path "scripts/dllmain.cpp").Path
+          cd RustDeskTempTopMostWindow
+          git checkout ecd8d6a139eee76845ea66423fb739af450fda90
+          Copy-Item -Force $patchedDllMain "WindowInjection/dllmain.cpp"
+          git diff --stat WindowInjection/dllmain.cpp
+          msbuild ${{ env.project_path }} -p:Configuration=${{ inputs.configuration || 'Release' }} -p:Platform=${{ inputs.platform || 'x64' }} /p:TargetVersion=${{ inputs.target_version || 'Windows10' }}
 
       - name: Archive build artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: ${{ inputs.upload-artifact }}
+        if: ${{ inputs.upload-artifact != false }}
         with:
-            name: topmostwindow-artifacts-${{ inputs.platform }}
+            name: topmostwindow-artifacts-${{ inputs.platform || 'x64' }}
             path: |
               ./${{ env.build_output_dir }}/WindowInjection.dll
