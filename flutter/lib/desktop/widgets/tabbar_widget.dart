@@ -99,6 +99,7 @@ class DesktopTabController {
   /// index, key
   Function(int, String)? onRemoved;
   Function(String)? onSelected;
+  Function(String)? onTabDragOut;
   Future<void> Function()? onCloseWindow;
 
   DesktopTabController(
@@ -1027,8 +1028,32 @@ class _ListView extends StatelessWidget {
                     selectedBorderColor: selectedBorderColor,
                   ),
                 );
+                Offset? dragStartPos;
+                bool dragDetached = false;
                 return GestureDetector(
-                  onPanStart: (e) {},
+                  onPanStart: (e) {
+                    dragStartPos = e.globalPosition;
+                    dragDetached = false;
+                  },
+                  onPanUpdate: (e) {
+                    if (dragDetached || dragStartPos == null) return;
+                    if (controller.onTabDragOut != null &&
+                        state.value.tabs.length > 1) {
+                      final dy = (e.globalPosition.dy - dragStartPos!.dy).abs();
+                      if (dy > 36) {
+                        dragDetached = true;
+                        controller.onTabDragOut!(tab.key);
+                      }
+                    }
+                  },
+                  onPanEnd: (_) {
+                    dragStartPos = null;
+                    dragDetached = false;
+                  },
+                  onPanCancel: () {
+                    dragStartPos = null;
+                    dragDetached = false;
+                  },
                   child: child,
                 );
               }).toList()));

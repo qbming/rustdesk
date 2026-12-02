@@ -133,6 +133,17 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       _update_remote_count();
     }
     tabController.onRemoved = (_, id) => onRemoveId(id);
+    tabController.onTabDragOut = (tabKey) async {
+      if (tabController.state.value.tabs.length <= 1) return;
+      final tab = tabController.state.value.tabs
+          .firstWhereOrNull((t) => t.key == tabKey);
+      if (tab == null || tab.page is! RemotePage) return;
+      final sessionId = (tab.page as RemotePage).ffi.sessionId;
+      await DesktopMultiWindow.invokeMethod(
+          kMainWindowId,
+          kWindowEventMoveTabToNewWindow,
+          '${windowId()},$tabKey,$sessionId,RemoteDesktop');
+    };
     rustDeskWinManager.setMethodHandler(_remoteMethodHandler);
   }
 
@@ -546,20 +557,31 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       // Ready to show new window and close old tab.
       final args = jsonDecode(call.arguments);
       final id = args['id'];
+      final reqSessionId = args['session_id']?.toString();
       final close = args['close'];
+      TabInfo? matchedTab;
       RemotePage? remotePage;
       try {
-        remotePage = tabController.state.value.tabs
-            .firstWhere((tab) => tab.key == id)
-            .page as RemotePage;
-        returnValue = remotePage.ffi.ffiModel.cachedPeerData.toString();
+        if (reqSessionId != null && reqSessionId.isNotEmpty) {
+          matchedTab = tabController.state.value.tabs.firstWhereOrNull(
+              (tab) =>
+                  tab.page is RemotePage &&
+                  (tab.page as RemotePage).ffi.sessionId.toString() ==
+                      reqSessionId);
+        }
+        matchedTab ??= tabController.state.value.tabs.firstWhereOrNull(
+            (tab) => tab.key == id || tab.key.startsWith('$id#'));
+        if (matchedTab != null) {
+          remotePage = matchedTab.page as RemotePage;
+          returnValue = remotePage.ffi.ffiModel.cachedPeerData.toString();
+        }
       } catch (e) {
         debugPrint('Failed to get cached session data: $e');
       }
-      if (close && returnValue != null && remotePage != null) {
+      if (close && returnValue != null && remotePage != null && matchedTab != null) {
         remotePage.releaseMacOSInputForTabTransfer();
-        closeSessionOnDispose[id] = false;
-        tabController.closeBy(id);
+        closeSessionOnDispose[matchedTab.key] = false;
+        tabController.closeBy(matchedTab.key);
       }
     } else if (call.method == kWindowEventRemoteWindowCoords) {
       final remotePage =
