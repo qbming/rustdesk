@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
@@ -2271,16 +2272,94 @@ class _DisplayState extends State<_Display> {
     if (groupValue.isEmpty) {
       groupValue = bind.mainDefaultPrivacyModeImpl();
     }
+    String getCustomPrivacyBmpPath() {
+      final programData =
+          Platform.environment['PROGRAMDATA'] ?? r'C:\ProgramData';
+      return '$programData\\RustDesk\\privacy_mode_1.bmp';
+    }
+
+    final customBmpPath = isWindows ? getCustomPrivacyBmpPath() : '';
+    final hasCustomBmp = isWindows && File(customBmpPath).existsSync();
+
+    Future<void> pickCustomPrivacyImage() async {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+      );
+      if (result == null || result.files.single.path == null) return;
+      try {
+        final srcPath = result.files.single.path!;
+        final dstFile = File(customBmpPath);
+        await dstFile.parent.create(recursive: true);
+        if (srcPath.toLowerCase().endsWith('.bmp')) {
+          await File(srcPath).copy(customBmpPath);
+        } else {
+          final bytes = await File(srcPath).readAsBytes();
+          final decoded = img.decodeImage(bytes);
+          if (decoded == null) {
+            showToast('Failed to decode image');
+            return;
+          }
+          await dstFile.writeAsBytes(img.encodeBmp(decoded));
+        }
+        setState(() {});
+      } catch (e) {
+        debugPrint('Failed to save custom privacy mode image: $e');
+        showToast('Failed to save image: $e');
+      }
+    }
+
+    Future<void> resetCustomPrivacyImage() async {
+      try {
+        final dstFile = File(customBmpPath);
+        if (await dstFile.exists()) {
+          await dstFile.delete();
+        }
+        setState(() {});
+      } catch (e) {
+        debugPrint('Failed to reset custom privacy mode image: $e');
+      }
+    }
+
+    final List<Widget> children = privacyModeImpls.map<Widget>((impl) {
+      final d = impl as List<dynamic>;
+      return _Radio(context,
+          value: d[0] as String,
+          groupValue: groupValue,
+          label: d[1] as String,
+          onChanged: onChanged);
+    }).toList();
+
+    if (isWindows) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(
+              left: _kRadioLeftMargin, top: 8, bottom: 4, right: 8),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                hasCustomBmp ? '隐私模式 1 背景: 已自定义图片' : '隐私模式 1 背景: 默认全黑屏',
+              ),
+              OutlinedButton(
+                onPressed: pickCustomPrivacyImage,
+                child: const Text('选择自定义图片'),
+              ),
+              if (hasCustomBmp)
+                TextButton(
+                  onPressed: resetCustomPrivacyImage,
+                  child: const Text('恢复默认全黑屏'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return _Card(
       title: 'Privacy mode',
-      children: privacyModeImpls.map((impl) {
-        final d = impl as List<dynamic>;
-        return _Radio(context,
-            value: d[0] as String,
-            groupValue: groupValue,
-            label: d[1] as String,
-            onChanged: onChanged);
-      }).toList(),
+      children: children,
     );
   }
 

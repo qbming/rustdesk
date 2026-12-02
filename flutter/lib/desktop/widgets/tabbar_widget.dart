@@ -186,7 +186,7 @@ class DesktopTabController {
   bool jumpToByKeyAndDisplay(String key, int display, {bool isCamera = false}) {
     for (int i = 0; i < state.value.tabs.length; i++) {
       final tab = state.value.tabs[i];
-      if (tab.key == key) {
+      if (tab.key == key || tab.key.startsWith('$key#')) {
         final ffi = isCamera
             ? (tab.page as ViewCameraPage).ffi
             : (tab.page as RemotePage).ffi;

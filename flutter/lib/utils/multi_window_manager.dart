@@ -101,7 +101,7 @@ class RustDeskMultiWindowManager {
       Rect? screenRect, int windowType) async {
     final isCamera = windowType == WindowType.ViewCamera.index;
     final windowIDs = isCamera ? _viewCameraWindows : _remoteDesktopWindows;
-    if (windowIDs.length > 1) {
+    if (windowIDs.isNotEmpty) {
       for (final windowId in windowIDs) {
         if (await DesktopMultiWindow.invokeMethod(
             windowId,
@@ -134,7 +134,7 @@ class RustDeskMultiWindowManager {
       };
     }
     await _newSession(
-      false,
+      screenRect == null,
       windowType.windowType,
       isCamera ? kWindowEventNewViewCamera : kWindowEventNewRemoteDesktop,
       peerId,
