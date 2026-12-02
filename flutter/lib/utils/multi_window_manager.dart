@@ -68,23 +68,18 @@ class RustDeskMultiWindowManager {
 
   moveTabToNewWindow(int windowId, String peerId, String sessionId,
       WindowType windowType) async {
-    final hashIdx = peerId.indexOf('#');
-    final rawPeerId = hashIdx >= 0 ? peerId.substring(0, hashIdx) : peerId;
-    final displayIdx =
-        hashIdx >= 0 ? int.tryParse(peerId.substring(hashIdx + 1)) : null;
-    var params = <String, dynamic>{
+    var params = {
       'type': windowType.index,
-      'id': rawPeerId,
+      'id': peerId,
       'tab_window_id': windowId,
       'session_id': sessionId,
-      if (displayIdx != null) 'display': displayIdx,
     };
     if (windowType == WindowType.RemoteDesktop) {
       await _newSession(
         false,
         WindowType.RemoteDesktop,
         kWindowEventNewRemoteDesktop,
-        rawPeerId,
+        peerId,
         _remoteDesktopWindows,
         jsonEncode(params),
       );
@@ -106,7 +101,7 @@ class RustDeskMultiWindowManager {
       Rect? screenRect, int windowType) async {
     final isCamera = windowType == WindowType.ViewCamera.index;
     final windowIDs = isCamera ? _viewCameraWindows : _remoteDesktopWindows;
-    if (windowIDs.isNotEmpty) {
+    if (windowIDs.length > 1) {
       for (final windowId in windowIDs) {
         if (await DesktopMultiWindow.invokeMethod(
             windowId,
@@ -139,7 +134,7 @@ class RustDeskMultiWindowManager {
       };
     }
     await _newSession(
-      screenRect == null,
+      false,
       windowType.windowType,
       isCamera ? kWindowEventNewViewCamera : kWindowEventNewRemoteDesktop,
       peerId,

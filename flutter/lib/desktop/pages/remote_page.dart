@@ -37,7 +37,6 @@ class RemotePage extends StatefulWidget {
   RemotePage({
     Key? key,
     required this.id,
-    this.tabKey,
     required this.toolbarState,
     this.sessionId,
     this.tabWindowId,
@@ -54,7 +53,6 @@ class RemotePage extends StatefulWidget {
   }
 
   final String id;
-  final String? tabKey;
   final SessionID? sessionId;
   final int? tabWindowId;
   final int? display;
@@ -225,7 +223,7 @@ class _RemotePageState extends State<RemotePage>
     _blockableOverlayState.applyFfi(_ffi);
     // Call onSelected in post frame callback, since we cannot guarantee that the callback will not call setState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.tabController?.onSelected?.call(widget.tabKey ?? widget.id);
+      widget.tabController?.onSelected?.call(widget.id);
     });
 
     // Register callback to cancel debounce timer when relative mouse mode is disabled
@@ -286,10 +284,9 @@ class _RemotePageState extends State<RemotePage>
     if (controller == null) return true;
     final tabState = controller.state.value;
     final selected = tabState.selected;
-    final expectedKey = widget.tabKey ?? widget.id;
     return selected >= 0 &&
         selected < tabState.tabs.length &&
-        tabState.tabs[selected].key == expectedKey;
+        tabState.tabs[selected].key == widget.id;
   }
 
   // Every Windows requestFocus() must pass this, or a blocking dialog or an
@@ -655,9 +652,7 @@ class _RemotePageState extends State<RemotePage>
 
   @override
   Future<void> dispose() async {
-    final closeSession = closeSessionOnDispose.remove(widget.tabKey ?? widget.id) ??
-        closeSessionOnDispose.remove(widget.id) ??
-        true;
+    final closeSession = closeSessionOnDispose.remove(widget.id) ?? true;
 
     // https://github.com/flutter/flutter/issues/64935
     if (isMacOS) {

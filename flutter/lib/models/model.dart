@@ -4255,11 +4255,7 @@ class FFI {
         // Session is read to be moved to a new window.
         // Get the cached data and handle the cached data.
         Future.delayed(Duration.zero, () async {
-          final args = jsonEncode({
-            'id': id,
-            'session_id': sessionId.toString(),
-            'close': displays == null,
-          });
+          final args = jsonEncode({'id': id, 'close': display == null});
           final cachedData = await DesktopMultiWindow.invokeMethod(
               tabWindowId, kWindowEventGetCachedSessionData, args);
           if (cachedData == null) {

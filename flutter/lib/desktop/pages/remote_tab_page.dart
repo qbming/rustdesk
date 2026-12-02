@@ -23,28 +23,6 @@ import 'package:bot_toast/bot_toast.dart';
 import '../../common/widgets/dialog.dart';
 import '../../models/platform_model.dart';
 
-String _makeDisplayTabKey(String id, int? display) =>
-    display == null ? id : '$id#$display';
-
-String _peerIdFromTabKey(String key) {
-  final idx = key.indexOf('#');
-  return idx >= 0 ? key.substring(0, idx) : key;
-}
-
-RxString _remoteTabLabelGetter(String key) {
-  final idx = key.indexOf('#');
-  if (idx < 0) {
-    return DesktopTab.tablabelGetter(key);
-  }
-  final peerId = key.substring(0, idx);
-  final displayIdx = int.tryParse(key.substring(idx + 1));
-  final base = DesktopTab.tablabelGetter(peerId).value;
-  if (displayIdx == null) return RxString(base);
-  final suffix =
-      displayIdx == kAllDisplayValue ? ' (All)' : ' (#${displayIdx + 1})';
-  return RxString('$base$suffix');
-}
-
 class _MenuTheme {
   static const Color blueColor = MyTheme.button;
   // kMinInteractiveDimension
@@ -86,36 +64,33 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     _display = display as int?;
     tryMoveToScreenAndSetFullscreen(screenRect);
     if (peerId != null) {
-      final initialTabKey = _makeDisplayTabKey(peerId!, _display);
       ConnectionTypeState.init(peerId!);
-      tabController.onSelected = (tabKey) {
-        final remotePage = tabController.widget(tabKey);
+      tabController.onSelected = (id) {
+        final remotePage = tabController.widget(id);
         if (remotePage is RemotePage) {
           final ffi = remotePage.ffi;
           bind.setCurSessionId(sessionId: ffi.sessionId);
         }
-        final rawPeerId = _peerIdFromTabKey(tabKey);
         WindowController.fromWindowId(params['windowId'])
-            .setTitle(getWindowNameWithId(rawPeerId));
-        UnreadChatCountState.find(rawPeerId).value = 0;
+            .setTitle(getWindowNameWithId(id));
+        UnreadChatCountState.find(id).value = 0;
       };
       tabController.add(TabInfo(
-        key: initialTabKey,
-        label: initialTabKey,
+        key: peerId!,
+        label: peerId!,
         selectedIcon: selectedIcon,
         unselectedIcon: unselectedIcon,
         onTabCloseButton: () async {
           if (await desktopTryShowTabAuditDialogCloseCancelled(
-            id: initialTabKey,
+            id: peerId!,
             tabController: tabController,
           )) {
             return;
           }
-          tabController.closeBy(initialTabKey);
+          tabController.closeBy(peerId!);
         },
         page: RemotePage(
-          key: ValueKey(initialTabKey),
-          tabKey: initialTabKey,
+          key: ValueKey(peerId),
           id: peerId!,
           sessionId: sessionId == null ? null : SessionID(sessionId),
           tabWindowId: tabWindowId,
@@ -158,7 +133,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           windowId: windowId(),
           peerId: tabController.state.value.tabs.isEmpty
               ? null
-              : _peerIdFromTabKey(tabController.state.value.tabs[0].key),
+              : tabController.state.value.tabs[0].key,
           display: _display,
         );
       });
@@ -181,10 +156,9 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
         ),
         selectedBorderColor: MyTheme.accent,
         pageViewBuilder: (pageView) => pageView,
-        labelGetter: _remoteTabLabelGetter,
+        labelGetter: DesktopTab.tablabelGetter,
         tabBuilder: (key, icon, label, themeConf) => Obx(() {
-          final rawPeerId = _peerIdFromTabKey(key);
-          final connectionType = ConnectionTypeState.find(rawPeerId);
+          final connectionType = ConnectionTypeState.find(key);
           if (!connectionType.isValid()) {
             return Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -201,7 +175,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
             String msgConn = getConnectionText(
                 secure, direct, connectionType.stream_type.value);
             var msgFingerprint = '${translate('Fingerprint')}:\n';
-            var fingerprint = FingerprintState.find(rawPeerId).value;
+            var fingerprint = FingerprintState.find(key).value;
             if (fingerprint.isEmpty) {
               fingerprint = 'N/A';
             }
@@ -226,7 +200,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
                   ).paddingOnly(right: 5),
                 ),
                 label,
-                unreadMessageCountBuilder(UnreadChatCountState.find(rawPeerId))
+                unreadMessageCountBuilder(UnreadChatCountState.find(key))
                     .marginOnly(left: 4),
               ],
             );
@@ -358,8 +332,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           translate('Copy Fingerprint'),
           style: style,
         ),
-        proc: () =>
-            onCopyFingerprint(FingerprintState.find(_peerIdFromTabKey(key)).value),
+        proc: () => onCopyFingerprint(FingerprintState.find(key).value),
         padding: padding,
         dismissOnClicked: true,
         dismissCallback: cancelFunc,
@@ -486,25 +459,23 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           await windowOnTop(windowId());
         });
       });
-      final tabKey = _makeDisplayTabKey(id, display as int?);
       ConnectionTypeState.init(id);
       tabController.add(TabInfo(
-        key: tabKey,
-        label: tabKey,
+        key: id,
+        label: id,
         selectedIcon: selectedIcon,
         unselectedIcon: unselectedIcon,
         onTabCloseButton: () async {
           if (await desktopTryShowTabAuditDialogCloseCancelled(
-            id: tabKey,
+            id: id,
             tabController: tabController,
           )) {
             return;
           }
-          tabController.closeBy(tabKey);
+          tabController.closeBy(id);
         },
         page: RemotePage(
-          key: ValueKey(tabKey),
-          tabKey: tabKey,
+          key: ValueKey(id),
           id: id,
           sessionId: sessionId == null ? null : SessionID(sessionId),
           tabWindowId: tabWindowId,
@@ -526,10 +497,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     } else if (call.method == kWindowActionRebuild) {
       reloadCurrentWindow();
     } else if (call.method == kWindowEventActiveSession) {
-      final target = call.arguments as String;
-      final idx = tabController.state.value.tabs
-          .indexWhere((t) => t.key == target || t.key.startsWith('$target#'));
-      final jumpOk = idx >= 0 && tabController.jumpTo(idx);
+      final jumpOk = tabController.jumpToByKey(call.arguments);
       if (jumpOk) {
         windowOnTop(windowId());
       }
@@ -557,31 +525,20 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       // Ready to show new window and close old tab.
       final args = jsonDecode(call.arguments);
       final id = args['id'];
-      final reqSessionId = args['session_id']?.toString();
       final close = args['close'];
-      TabInfo? matchedTab;
       RemotePage? remotePage;
       try {
-        if (reqSessionId != null && reqSessionId.isNotEmpty) {
-          matchedTab = tabController.state.value.tabs.firstWhereOrNull(
-              (tab) =>
-                  tab.page is RemotePage &&
-                  (tab.page as RemotePage).ffi.sessionId.toString() ==
-                      reqSessionId);
-        }
-        matchedTab ??= tabController.state.value.tabs.firstWhereOrNull(
-            (tab) => tab.key == id || tab.key.startsWith('$id#'));
-        if (matchedTab != null) {
-          remotePage = matchedTab.page as RemotePage;
-          returnValue = remotePage.ffi.ffiModel.cachedPeerData.toString();
-        }
+        remotePage = tabController.state.value.tabs
+            .firstWhere((tab) => tab.key == id)
+            .page as RemotePage;
+        returnValue = remotePage.ffi.ffiModel.cachedPeerData.toString();
       } catch (e) {
         debugPrint('Failed to get cached session data: $e');
       }
-      if (close && returnValue != null && remotePage != null && matchedTab != null) {
+      if (close && returnValue != null && remotePage != null) {
         remotePage.releaseMacOSInputForTabTransfer();
-        closeSessionOnDispose[matchedTab.key] = false;
-        tabController.closeBy(matchedTab.key);
+        closeSessionOnDispose[id] = false;
+        tabController.closeBy(id);
       }
     } else if (call.method == kWindowEventRemoteWindowCoords) {
       final remotePage =
